@@ -25,7 +25,7 @@ export const PROMPTS: Prompt[] = [
     title: 'Plan my week',
     desc: 'Ideas for the days with no post yet, then drafts',
     scope: 'draft',
-    text: `Plan my posts for the next 7 days in ${BRAND.name}. Look at my channels (list_channels), what is planned already and which holidays or events those days have (list_posts, with from and to) and what did well lately (get_analytics). If I have not said what is new this week, ask me first. Then suggest one post for each day that has none. ${TELL} Once I agree, save each as a draft for its day, at one of my posting times (create_draft), and show me all of them (show_posts).`,
+    text: `Plan my posts for the next 7 days in ${BRAND.name}. Look at my channels (list_channels), what is planned already and which holidays or events those days have (list_posts, with from and to) and what did well lately (get_analytics). If I have not said what is new this week, ask me first. Then suggest one post for each day that has none. ${TELL} Once I agree, save each as a draft for its day, at one of my posting times (create_draft, or all of them in one call with draft_a_plan), and show me all of them (show_posts).`,
     arg: { name: 'news', desc: 'What is new this week', before: 'New this week' },
   },
   {
@@ -33,8 +33,21 @@ export const PROMPTS: Prompt[] = [
     title: 'Plan a launch',
     desc: 'Posts before, on and after the day of a release, an opening or an event',
     scope: 'draft',
-    text: `Plan the posts for something I launch, with ${BRAND.name}. If I have not said what it is and on which day, ask me first. Look at my channels (list_channels) and what is planned already (list_posts, with from and to). Then suggest a plan: a hint or two, the announcement about two weeks before, the day itself, and the two or three weeks after it, when many go quiet (how it was made, what people say). Do not make up facts or quotes: ask me. ${TELL} Once I agree, save each as a draft for its day (create_draft), all with the same label, so that I can move them together if the day changes, and show me all of them (show_posts).`,
+    text: `Plan the posts for something I launch, with ${BRAND.name}. If I have not said what it is and on which day, ask me first. Look at my channels (list_channels) and what is planned already (list_posts, with from and to). Then suggest a plan: a hint or two, the announcement about two weeks before, the day itself, and the two or three weeks after it, when many go quiet (how it was made, what people say). Do not make up facts or quotes: ask me. ${TELL} Once I agree, save each as a draft for its day (create_draft, or all of them in one call with draft_a_plan), all with the same label, so that I can move them together if the day changes, and show me all of them (show_posts).`,
     arg: { name: 'what', desc: 'What it is, and the day', before: 'What I launch' },
+  },
+  {
+    id: 'bring_in_plan',
+    title: 'Make drafts of my plan',
+    desc: 'All posts of a plan you keep in Google Sheets, a document or this chat',
+    scope: 'draft',
+    text: `Make a draft in ${BRAND.name} of each post in the plan I give you below, all in one call (draft_a_plan). Keep my words as they are. Then tell me in short how many there are, what was left out and why, and what is wrong with any of them, and show me all of them (show_posts). Do not schedule them before I say so.`,
+    arg: {
+      name: 'source',
+      desc: 'Its link, or the plan itself',
+      required: true,
+      before: 'My plan',
+    },
   },
   {
     id: 'turn_into_posts',
@@ -49,7 +62,7 @@ export const PROMPTS: Prompt[] = [
     title: 'A week of posts from one article',
     desc: 'Several drafts, each on one point of an article, a video or a talk',
     scope: 'draft',
-    text: `Make about five posts for my channels in ${BRAND.name} from what I give you below. If you cannot read all of it, ask me for its text. Each post makes one point of it, and is worth reading without it: a tip, a number, a story, a mistake to avoid, a question. Use only what it says. Do not start two of them alike, and link to it in one or two of them only. ${TELL} Look at what each channel takes (list_channels) and what is planned already (list_posts, with from and to). Show me the points first. Once I agree, save each as a draft for a day of its own from tomorrow on, at one of my posting times (create_draft), all with the same label, and show me all of them (show_posts).`,
+    text: `Make about five posts for my channels in ${BRAND.name} from what I give you below. If you cannot read all of it, ask me for its text. Each post makes one point of it, and is worth reading without it: a tip, a number, a story, a mistake to avoid, a question. Use only what it says. Do not start two of them alike, and link to it in one or two of them only. ${TELL} Look at what each channel takes (list_channels) and what is planned already (list_posts, with from and to). Show me the points first. Once I agree, save each as a draft for a day of its own from tomorrow on, at one of my posting times (create_draft, or all of them in one call with draft_a_plan), all with the same label, and show me all of them (show_posts).`,
     arg: {
       name: 'source',
       desc: 'A link or the text',

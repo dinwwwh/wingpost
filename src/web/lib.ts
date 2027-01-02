@@ -51,6 +51,11 @@ export const inIosBrowser = () =>
 const home = document.querySelector<HTMLMetaElement>('meta[name=home]')?.content ?? document.baseURI
 /** The app's base path, from the <base href> the server injects ("/" or "/wp/"). */
 export const BASE = new URL(home).pathname
+/** The page this is, in the app. */
+export const pathNow = () =>
+  location.pathname.startsWith(BASE) ? location.pathname.slice(BASE.length) : ''
+/** Which channels the Calendar shows, kept on this device. */
+export const SHOW = `${BASE}show`
 /** Opens New post with the words after it. After a "#", so they are never sent to the server or logged. */
 export const NEW_POST = `${location.origin}${BASE}#new=`
 /** The words such an address brings. An iPhone shortcut may add them as they are, not encoded. */

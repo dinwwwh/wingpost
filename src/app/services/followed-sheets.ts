@@ -28,7 +28,7 @@ import * as channels from './channels'
 import { drafted } from './drafted'
 import { fromSheet } from './from-sheet'
 import * as groups from './groups'
-import { asSaved, here, nothingOut, saveDrafts } from './many-posts'
+import { asSaved, here, nothingOut, saveDrafts, withTexts } from './many-posts'
 import { allFromLink, upload } from './media'
 import { markOut } from './notion'
 import { get, type PostDTO } from './post-list'
@@ -182,7 +182,8 @@ async function read(inst: Instance, f: Pick<Followed, 'link' | 'tab' | 'dayFirst
   const isOver = on.length > 0 && isPast(tab ?? '', zoned(new Date(), tz).date)
   if (tab && !isOver && !on.some((t) => t.name === tab))
     throw new UserError(`This plan has no tab called ${tab} any more.`)
-  const rows = on.flatMap((t) => readSheet(asCells(t.csv), tz, f.dayFirst, t.name).posts)
+  const sheets = on.map((t) => readSheet(asCells(t.csv), tz, f.dayFirst, t.name))
+  const rows = sheets.flatMap((s) => s.posts)
   const photos: Photos = Object.assign({}, ...on.map((t) => t.photos))
   // One emptied by mistake must not take every planned post with it. A calendar or a board with
   // nothing more to come is no mistake.
@@ -192,7 +193,8 @@ async function read(inst: Instance, f: Pick<Followed, 'link' | 'tab' | 'dayFirst
   // Nor one whose formula failed, as of a sheet that takes its posts from another.
   if (due.length && due.every((p) => FAILED.test(p.left ?? '')))
     throw new UserError(`This plan shows “${cut(due[0].left!, 20)}” where its posts should be.`)
-  return { name, several: tabs.length > 1, rows: due, photos }
+  const unused = Array.from(new Set(sheets.flatMap((s) => s.unused)))
+  return { name, several: tabs.length > 1, rows: due, photos, unused }
 }
 
 /** What a row says: changed, it is another one. */
@@ -400,7 +402,12 @@ const wrongWith = (row: SheetPost) =>
   }).error?.issues[0].message
 
 /** The pictures and videos of a row. */
-async function filesOf(inst: Instance, row: SheetPost, photos: Photos): Promise<Files> {
+async function filesOf(
+  inst: Instance,
+  row: SheetPost,
+  photos: Photos,
+  stopped?: () => string | undefined,
+): Promise<Files> {
   const media: Files['media'] = []
   const missing: string[] = []
   for (const { url, alt, part, on } of row.files)
@@ -414,7 +421,7 @@ async function filesOf(inst: Instance, row: SheetPost, photos: Photos): Promise<
         ? { files: own, missing: [] }
         : photo
           ? { files: [await upload(inst, null, new Response(photo), 'Photo')], missing: [] }
-          : await allFromLink(inst, url, Math.min(20, room))
+          : await allFromLink(inst, url, Math.min(20, room), stopped)
       media.push(...got.files.map(({ id }) => ({ id, alt, part, on })))
       missing.push(...got.missing)
     } catch (e) {
@@ -578,9 +585,13 @@ function postOf(
   })
 }
 
+/** A file of the library, by its id. */
+const FILE_ID = /(?<![\w/-])[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}(?![\w-])/g
+
 /**
  * Once, and not followed: a draft for each row of a plan, behind a link or as written (`plan`), for an
  * AI app. Those that are here already are left out, so the rest of a long one comes when asked again.
+ * `stopped`: why the app may no longer add them.
  */
 export async function draftsOf(
   inst: Instance,
@@ -591,44 +602,55 @@ export async function draftsOf(
     only,
     dayFirst = false,
   }: { plan: string; channels: string[]; only?: string[]; dayFirst?: boolean },
+  stopped: () => string | undefined,
 ) {
   mustExist(inst, to)
   const tz = general(inst).timezone
   const link = isLink(plan.trim()) && plan.trim()
-  // A file of the library stands there by its id.
-  const own = plan.replace(
-    /(?<![\w/-])[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}(?![\w-])/g,
-    '[photo $&]',
+  const own = plan.replace(FILE_ID, (id) =>
+    mediaRows(inst, [{ id }]).length ? `[photo ${id}]` : id,
   )
-  const got = link
-    ? await read(inst, { link, dayFirst })
-    : {
-        rows: readSheet(cellsOfList(own, tz) ?? own, tz, dayFirst).posts.filter((p) => !p.over),
-        photos: {},
-      }
-  const had = new Set(
-    here(
+  const inWords = () => {
+    const { posts, unused } = readSheet(cellsOfList(own, tz) ?? own, tz, dayFirst)
+    return { rows: posts.filter((p) => !p.over), photos: {}, unused }
+  }
+  const got = link ? await read(inst, { link, dayFirst }) : inWords()
+  const keyOf = (r: SheetPost) => `row-${hash([r, to, only])}`
+  // Also one that came in another way. The same words at another time are another post.
+  const alike = Map.groupBy(
+    withTexts(
       inst,
-      got.rows.map((r) => r.text),
-    ),
+      got.rows.flatMap((r) => r.text.normalize('NFC') || []),
+    ).filter((p) => !only || get(inst, p.id).channels.some((id) => only.includes(id))),
+    (p) => p.text,
   )
+  const isHere = (r: SheetPost) =>
+    !!byKey(inst, keyOf(r)) ||
+    !!alike
+      .get(r.text.normalize('NFC'))
+      ?.some((p) => !r.scheduledAt || !p.at || +p.at === +r.scheduledAt)
   const isPast = (r: SheetPost) => !!r.scheduledAt && r.scheduledAt < inst.now()
-  const news = got.rows.filter((r) => !r.text || !had.has(r.text.normalize('NFC')))
+  const rows = Array.from(new Map(got.rows.map((r) => [keyOf(r), r])).values())
+  const news = rows.filter((r) => !isHere(r))
   const open = news.filter((r) => !isPast(r))
   const wrong = open.map(wrongWith).find(Boolean)
   if (wrong) throw new UserError(wrong)
   const now = open.slice(0, AT_ONCE)
   const f = { title: '', channels: to, only, become: 'draft' as const }
   const drafts = []
-  for (const row of now)
-    drafts.push(inputOf(inst, f, row, await filesOf(inst, row, got.photos)).input)
-  const key = `plan-${hash(drafts)}`
-  if (drafts.length) saveDrafts(inst, actor, { posts: drafts, of: 'rows', key })
+  for (const row of now) {
+    drafts.push(inputOf(inst, f, row, await filesOf(inst, row, got.photos, stopped)).input)
+    const why = stopped()
+    if (why) throw new UserError(`${why} No draft was added.`)
+  }
+  const keys = now.map(keyOf)
+  if (now.length) saveDrafts(inst, actor, { posts: drafts, of: 'rows', key: keys[0] }, keys)
   return {
-    made: drafts.map((d, i) => ({ id: byKey(inst, `${key}-${i}`)!.id, ...d })),
-    here: got.rows.length - news.length,
+    made: keys.map((key) => byKey(inst, key)!.id),
+    here: rows.length - news.length,
     past: news.length - open.length,
     later: open.length - now.length,
+    unused: got.unused.map((name) => cut(name, 40)).slice(0, 20),
   }
 }
 

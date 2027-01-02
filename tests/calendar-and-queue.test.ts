@@ -1316,6 +1316,30 @@ Let me know if you would like any changes!`)
     // A CSV file stays one.
     await rows.fill('Caption,Date\nCaption: rye,2031-05-05\nCaption: oats,2031-05-06')
     await see(found.nth(1), /May 6, 2031,\s*9:00 AMCaption: oats/)
+    // In a table, a "|" of the words has a \ before it.
+    await rows.fill(
+      '| Date | Caption |\n|---|---|\n| 2031-05-05 | Rye \\| oats |\n| 2031-05-06 | "Oats", they said |',
+    )
+    await see(found.nth(0), /9:00 AMRye \| oats/)
+    await see(found.nth(1), /9:00 AM"Oats", they said/)
+    // As JSON, with a thread and words for each network.
+    const posts = [
+      {
+        scheduledAt: '2031-05-05T14:00',
+        platforms: ['x'],
+        tweets: ['Rye is back', 'Warm until 9'],
+      },
+      {
+        date: '2031-05-06',
+        content: { facebook: 'Oats for all', x: 'Oats!' },
+        media: [{ url: 'https://files.example/dot.png', alt_text: 'A dot' }],
+      },
+    ]
+    await rows.fill('Here it is:\n\n```json\n' + JSON.stringify({ posts }, null, 2) + '\n```')
+    await see(page.getByRole('button', { name: 'Add 2 drafts' }))
+    await see(found.nth(0), /May 5, 2031,\s*2:00 PMRye is back.*X/s)
+    await see(found.nth(1), /May 6, 2031,\s*9:00 AMOats for all/)
+    await shot(page, 'sheet-json')
     // What stands below a line is still a part of the text.
     await rows.fill(
       'For Facebook: Rye\nFor X: Rye!\n---\nAllergens: wheat.\n\n---\nTips: post at 9.',

@@ -14,6 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { brotliDecompressSync } from 'node:zlib'
 
 import {
   BIN,
@@ -173,6 +174,15 @@ describe('loading the app', () => {
     const z = await zipped.bytes()
     expect(z.length).toBeLessThan(plain.length / 2)
     expect(Bun.gunzipSync(z)).toEqual(plain)
+    // Smaller still for browsers on https, which say that they take it.
+    const br = await fetch(s.base + js, {
+      headers: { 'accept-encoding': 'gzip, deflate, br' },
+      decompress: false,
+    })
+    expect(br.headers.get('content-encoding')).toBe('br')
+    const small = await br.bytes()
+    expect(small.length).toBeLessThan(z.length)
+    expect(new Uint8Array(brotliDecompressSync(small))).toEqual(plain)
     // The service worker and icons keep their names, so a new version must reach the browser.
     expect((await get('sw.js')).headers.get('cache-control')).toBe('no-cache')
     // Cloudflare must not rewrite the page either: its Rocket Loader would leave it blank.

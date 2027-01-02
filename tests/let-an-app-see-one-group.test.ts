@@ -101,6 +101,7 @@ test('it sees that group, its channels, its posts and its replies, and nothing o
     ['publish_now', { channels: ['bluesky'], text: 'Wrong client' }],
     ['delete_post', { id: theirs.id }],
     ['label_posts', { ids: [theirs.id], add: ['Mine'] }],
+    ['change_posts', { ids: [theirs.id], do: 'to_drafts' }],
   ] as const)
     expect([tool, await ask(tool, args)]).toEqual([tool, ONLY])
 

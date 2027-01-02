@@ -15,7 +15,24 @@ const NAMING = {
 /** PWA links that point at files the server makes (not bundled), added after the bundler runs. */
 const PWA_HEAD =
   '<link rel="manifest" crossorigin="use-credentials" href="manifest.webmanifest"><link rel="icon" href="favicon.ico" sizes="48x48"><link rel="icon" href="favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="apple-touch-icon.png">'
-export const withPwaHead = (html: string) => html.replace('</head>', PWA_HEAD + '</head>')
+/**
+ * Also names the parts of the app's code, which the page would else ask for one after the other. The
+ * service worker keeps what is named here; the pages for others go without (server.ts).
+ */
+export const withHead = (html: string, parts: string[]) =>
+  html.replace(
+    '</head>',
+    PWA_HEAD +
+      parts
+        .filter((p) => !html.includes(p))
+        .map((p) => `<link data-app rel="modulepreload" href="./${p}">`)
+        .join('') +
+      '</head>',
+  )
+/** The path of a built file in the app. */
+const pathOf = (o: { path: string }) => o.path.replace(/^.*?(assets\/)/, '$1')
+export const partsOf = (r: Awaited<ReturnType<typeof buildWeb>>) =>
+  r.outputs.filter((o) => o.kind === 'chunk' && o.path.endsWith('.js')).map(pathOf)
 
 /** Bundles the web app with Bun.build. Used by `bun run dev` and by the build script. */
 export async function buildWeb(outdir?: string) {
@@ -23,7 +40,8 @@ export async function buildWeb(outdir?: string) {
     entrypoints: [join(import.meta.dir, 'index.html')],
     outdir,
     naming: NAMING,
-    publicPath: './',
+    // A page for others loads without the app (main.tsx).
+    splitting: true,
     // Else every alphabet's font goes into the stylesheet: they are served beside it (`fontFiles`).
     external: ['*.woff', '*.woff2'],
     minify: !!outdir,
@@ -142,9 +160,8 @@ export async function loadWebAssets(): Promise<WebAssets> {
   const files = new Map<string, Blob>([...publicFiles(), ...fontFiles(), ...laterFiles()])
   let indexHtml = ''
   for (const o of r.outputs) {
-    const rel = o.path.replace(/^\.?\//, '').replace(/^.*?(assets\/)/, '$1')
-    if (o.path.endsWith('.html')) indexHtml = withPwaHead(await o.text())
-    else files.set(rel, new Blob([await o.arrayBuffer()], { type: o.type.split(';')[0] }))
+    if (o.path.endsWith('.html')) indexHtml = withHead(await o.text(), partsOf(r))
+    else files.set(pathOf(o), new Blob([await o.arrayBuffer()], { type: o.type.split(';')[0] }))
   }
   files.set('licences.txt', licences())
   files.set('sw.js', await serviceWorker(`dev-${Date.now()}`))

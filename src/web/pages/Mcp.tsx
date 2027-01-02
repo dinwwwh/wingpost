@@ -287,6 +287,13 @@ export function Mcp() {
             </p>
           )}
           {cl.note && <p className="muted small">{cl.note}</p>}
+          {cl.id === 'chatgpt' && cl.note === WEB_NOTE && (
+            <p className="muted small">
+              OpenAI promises this for ChatGPT Business, Enterprise and Edu, where an admin adds it.
+              On a personal plan it may be missing, or only read your posts. Codex and Claude can
+              also write them.
+            </p>
+          )}
           {cl.note === WEB_NOTE && leads?.inside && (
             <p className="err small">
               From this server, {inside(leads)} If it does so everywhere, they cannot connect.

@@ -43,15 +43,23 @@ export const draftsInput = z.object({
   /** Sent again with the same key after a lost answer, they are not added twice. */
   key: z.string().min(16).max(60),
 })
-export function saveDrafts(inst: Instance, actor: Actor, input: z.infer<typeof draftsInput>) {
+export function saveDrafts(
+  inst: Instance,
+  actor: Actor,
+  input: z.infer<typeof draftsInput>,
+  /** Of each post. */
+  keys = input.posts.map((_, i) => `${input.key}-${i}`),
+) {
   const added = input.posts.length
-  if (byKey(inst, `${input.key}-0`)) return { added }
   const ids = inst.db.transaction(() =>
-    input.posts.map(
-      (p, i) => store(inst, { ...p, action: 'draft', key: `${input.key}-${i}` }, actor.name).id,
+    input.posts.flatMap((p, i) =>
+      byKey(inst, keys[i])
+        ? []
+        : store(inst, { ...p, action: 'draft', key: keys[i] }, actor.name).id,
     ),
   )
-  const what = added === 1 ? 'a draft' : `${added} drafts`
+  if (!ids.length) return { added }
+  const what = ids.length === 1 ? 'a draft' : `${ids.length} drafts`
   const did = {
     rows: `Added ${what} from a plan`,
     files: `Added ${what} from photos and videos`,
@@ -62,17 +70,19 @@ export function saveDrafts(inst: Instance, actor: Actor, input: z.infer<typeof d
   return { added }
 }
 
-/** Which of these texts a post here has already, out or not. */
-export const here = (inst: Instance, texts: string[]) =>
+/** The posts with one of these texts, out or not. */
+export const withTexts = (inst: Instance, texts: string[]) =>
   Array.from({ length: Math.ceil(texts.length / 500) }, (_, i) =>
     inst.db
-      .selectDistinct({ text: posts.text })
+      .select({ id: posts.id, text: posts.text, at: posts.scheduledAt })
       .from(posts)
       .where(inArray(posts.text, texts.slice(i * 500, (i + 1) * 500)))
       .all(),
-  )
-    .flat()
-    .map((p) => p.text)
+  ).flat()
+
+/** Which of these texts a post here has already. */
+export const here = (inst: Instance, texts: string[]) =>
+  Array.from(new Set(withTexts(inst, texts).map((p) => p.text)))
 
 /** Those of these posts that are drafts, the one written first at the front. */
 const drafts = (inst: Instance, ids: string[]) =>
@@ -256,7 +266,12 @@ export function moveDays(
   }
   const other = ids.length - all.length
   if (!other) return r
-  return { ...r, left: r.left + other, why: [...r.why, 'A channel has it already.'] }
+  const untimed = notOut(inst, ids, ['draft']).some((p) => !p.scheduledAt)
+  return {
+    ...r,
+    left: r.left + other,
+    why: [...r.why, untimed ? 'It has no time yet.' : 'A channel has it already.'],
+  }
 }
 
 /** What a copy of a sent post lacks: files that are no longer here. */

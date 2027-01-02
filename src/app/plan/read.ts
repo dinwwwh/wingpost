@@ -35,6 +35,7 @@ import {
   WHERE,
 } from './columns'
 import { whensOf } from './days'
+import { rowsOfJson } from './json'
 import { isWritten, picturesFor, placeIn, wordsFor } from './layouts'
 import { listedPosts } from './listed'
 import { rowsIn, textIn } from './rows'
@@ -322,8 +323,9 @@ const asPlan = (rows: string[][]) => {
  * of one with their names: as ChatGPT writes them, or in a table.
  */
 export function cellsIn(words: string, tz: string) {
-  if (!words.includes('\n')) return null
-  const [names] = UNDER_HEADS.test(words) ? rowsIn(words, '').rows : []
+  const isJson = !!rowsOfJson(words)
+  if (!isJson && !words.includes('\n')) return null
+  const [names] = isJson || UNDER_HEADS.test(words) ? rowsIn(words, '').rows : []
   const isTable = names?.map(named).filter(isOfPosts).length > 1 && textIn([names]) >= 0
   if (isTable) return words
   const rows = saidPosts(words, true) ?? listedPosts(words, zoned(new Date(), tz).date)
@@ -332,7 +334,7 @@ export function cellsIn(words: string, tz: string) {
 
 /** The same for a list of posts that someone puts in the window for plans. */
 export function cellsOfList(words: string, tz: string) {
-  if (words.includes('\t') || saidPosts(words)) return null
+  if (words.includes('\t') || rowsOfJson(words) || saidPosts(words)) return null
   const rows = listedPosts(words, zoned(new Date(), tz).date)
   return rows && asPlan(rows)
 }

@@ -3,6 +3,7 @@ import { parse } from 'papaparse'
 import { leftIn } from '../leftover'
 import { tabOn } from './channels'
 import { ALSO_TEXT, named, NOTHING, TEXT, UNDER_HEADS, WHERE } from './columns'
+import { rowsOfJson } from './json'
 import {
   byNetwork,
   inMonth,
@@ -47,11 +48,23 @@ export function rowsIn(raw: string, tab: string) {
   // they belong to the text, and each line is a post.
   // A table as an AI writes it has its own sign for a new line.
   const isTable = UNDER_HEADS.test(raw)
-  let rows = isTable
-    ? cut('|')
-        .filter((r) => !UNDER_HEADS.test(r.join('|')))
-        .map((r) => r.map((c) => c.trim().replace(/<br ?\/?>/gi, '\n')))
-    : (!raw.includes('\t') && saidPosts(raw)) || cut(raw.includes('\t') ? '\t' : '')
+  let rows =
+    rowsOfJson(raw) ??
+    (isTable
+      ? raw
+          .normalize('NFC')
+          .split('\n')
+          .filter((line) => /[^\s|]/.test(line) && !UNDER_HEADS.test(line))
+          // A "|" that belongs to the words has a \ before it.
+          .map((line) =>
+            line.split(/(?<!\\)\|/).map((c) =>
+              c
+                .trim()
+                .replaceAll('\\|', '|')
+                .replace(/<br ?\/?>/gi, '\n'),
+            ),
+          )
+      : (!raw.includes('\t') && saidPosts(raw)) || cut(raw.includes('\t') ? '\t' : ''))
   const wall = fromWall(rows)
   rows = wall?.rows ?? turned(rows) ?? ofDays(rows) ?? rows
   // A title may stand above the heads.

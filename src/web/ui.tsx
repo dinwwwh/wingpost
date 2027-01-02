@@ -858,3 +858,46 @@ export const StatusChip = ({ c }: { c: Pick<Channel, 'status' | 'account' | 'las
   ) : (
     <span className={`st st-${c.status}`}>{STATUS_LABEL[c.status]}</span>
   )
+
+/**
+ * A screen that fails to draw says so, instead of leaving a blank page. On a page of the app (`path`)
+ * the others still open.
+ */
+export class Broken extends React.Component<
+  { path?: string; children: React.ReactNode },
+  { path?: string; err?: unknown }
+> {
+  override state: { path?: string; err?: unknown } = {}
+  static getDerivedStateFromError(err: unknown) {
+    return { err }
+  }
+  static getDerivedStateFromProps({ path }: { path?: string }, was: { path?: string }) {
+    return path === was.path ? null : { path, err: undefined }
+  }
+  override render() {
+    const { path, children } = this.props
+    if (!this.state.err) return children
+    const why = errMsg(this.state.err)
+    const reload = (
+      <button type="button" className="btn primary" onClick={() => location.reload()}>
+        Reload
+      </button>
+    )
+    if (path !== undefined)
+      return (
+        <div className="empty">
+          <p>This page cannot be shown: {why}</p>
+          {reload}
+        </div>
+      )
+    return (
+      <div className="e-login">
+        <main className="e-lmain">
+          <h1 className="serif e-h1">Something went wrong</h1>
+          <p className="muted e-lead">{why}</p>
+          {reload}
+        </main>
+      </div>
+    )
+  }
+}
