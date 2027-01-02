@@ -27,7 +27,7 @@ const MINUTE = 60_000
 const MOST_ROWS = 5000
 const MOST_PAGES = 500
 
-type Words = { plain_text: string }[]
+type Words = { plain_text: string; annotations?: { strikethrough?: boolean } }[]
 type Named = { name: string } | null
 type Value = {
   type: string
@@ -52,7 +52,13 @@ const names = new Map<string, { at: number; name: string }>()
 const titleOf = (row: Pick<Row, 'properties'>) =>
   plain(Object.values(row.properties).find((v) => v.type === 'title')?.title)
 
-const plain = (words?: Words) => (words ?? []).map((w) => w.plain_text).join('')
+/** Words struck through are taken out. */
+const isKept = (w: Words[number]) => !w.annotations?.strikethrough
+const plain = (words?: Words) =>
+  (words ?? [])
+    .filter(isKept)
+    .map((w) => w.plain_text)
+    .join('')
 
 /** What a property says, or null for those that say nothing about a post, such as who made the row. */
 function said(v: Value): string | null {
@@ -98,7 +104,7 @@ const isOut = (row: Row) =>
 type Rich = {
   plain_text: string
   href?: string | null
-  annotations?: { bold?: boolean; italic?: boolean; code?: boolean }
+  annotations?: { bold?: boolean; italic?: boolean; code?: boolean; strikethrough?: boolean }
 }
 type File = { file?: { url: string }; external?: { url: string }; caption?: Rich[] }
 type Block = { id: string; type: string; has_children?: boolean } & Record<string, any>
@@ -106,6 +112,7 @@ type Block = { id: string; type: string; has_children?: boolean } & Record<strin
 /** Words with their marks, as a post has them. */
 const marked = (words: Rich[] = []) =>
   words
+    .filter(isKept)
     .map(({ plain_text: text, href, annotations: a }) => {
       const mark = a?.code ? '`' : `${a?.bold ? '**' : ''}${a?.italic ? '_' : ''}`
       const link = href && /^https?:/.test(href) && !text.includes('://') ? href : ''

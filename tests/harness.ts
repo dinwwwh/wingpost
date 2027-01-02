@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
 
-import { RPCJsonSerializer } from '@orpc/client'
+import { RPCSerializer } from '@orpc/client'
 import type { Page } from 'playwright'
 
 export { listFiles } from '../src/core/files'
@@ -245,7 +245,7 @@ export async function startServer(
 }
 
 // The web app's wire format, so dates go both ways as Date.
-const rpcJson = new RPCJsonSerializer()
+const rpc = new RPCSerializer()
 
 /** Like a browser tab: keeps the session cookie and calls oRPC procedures. */
 export function client(base: string, init: { cookie?: string; bearer?: string } = {}) {
@@ -265,12 +265,15 @@ export function client(base: string, init: { cookie?: string; bearer?: string } 
       const res = await fetch(new URL(`api/rpc/${proc.replace(/\./g, '/')}`, base), {
         method: 'POST',
         headers: { 'content-type': 'application/json', ...headers() },
-        body: JSON.stringify(rpcJson.serializeJson(input)),
+        body: JSON.stringify(rpc.serializeJson(input)),
       })
       const set = res.headers.get('set-cookie')
       if (set) cookie = set.split(';')[0]
+      // With files in it, an answer is a form.
+      if (res.headers.get('content-type')?.startsWith('multipart/'))
+        return { status: res.status, data: rpc.deserialize(await res.formData()) as T, error: null }
       const body: any = await res.json().catch(() => ({}))
-      const data = res.ok ? (rpcJson.deserializeJson(body) as T) : body.json
+      const data = res.ok ? (rpc.deserializeJson(body) as T) : body.json
       return { status: res.status, data, error: res.ok ? null : body.json }
     },
     /** Calls something that should be refused, and returns what the person is told: "400 Why". */

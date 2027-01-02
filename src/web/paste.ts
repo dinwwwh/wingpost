@@ -53,6 +53,8 @@ export function withMarks(text: string, html: string) {
 /** What the words alone do not show. */
 const PARTS =
   'h1, h2, h3, h4, h5, h6, ul, ol, table, blockquote, pre, hr, img[src^="http"], [style*="mso-list"]'
+/** What Word copies of the comments in a document: their marks ("[AB1]"), and their words at its end. */
+export const COMMENTS = '.msocomanchor, [style*="mso-element:comment-list" i]'
 /** What says only how words look, which each app writes in its own way. */
 const LOOKS = 'b, strong, i, em, u, span, font'
 
@@ -62,7 +64,9 @@ const LOOKS = 'b, strong, i, em, u, span, font'
  */
 export function articleIn(html: string) {
   const { body } = new DOMParser().parseFromString(html, 'text/html')
-  for (const x of body.querySelectorAll('style, script, colgroup, img:not([src^="http"])'))
+  for (const x of body.querySelectorAll(
+    `style, script, colgroup, img:not([src^="http"]), ${COMMENTS}`,
+  ))
     x.remove()
   if (!body.querySelector(PARTS)) return
   listsOfWord(body)

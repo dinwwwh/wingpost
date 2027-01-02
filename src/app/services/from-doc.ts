@@ -1,16 +1,15 @@
 // The words and photos of a Google Doc that anyone with its link can open.
-import { unparse } from 'papaparse'
-
 import type { Actor } from '../../core/auth/provider'
 import { UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
 import { fetchPublic } from '../../core/public-fetch'
 import { fromHtml } from '../from-html'
-import { cut, MAX_ALT } from '../platforms/count'
+import { MAX_ALT } from '../platforms/count'
 import { decode } from '../platforms/types'
-import { isLink } from '../sheet'
+import { IN_SHEET, isLink } from '../sheet'
 import { googleDoc } from '../sheet-link'
-import { type Cell, cellIn, tableRows } from '../table'
+import { photoIn, type Photos } from '../sheet-photos'
+import { addPart, type Cell, cellIn, type Part, struckClasses, type Table, tabsOf } from '../table'
 import { nameIn, upload } from './media'
 
 const MAX = 50_000_000
@@ -36,7 +35,8 @@ export async function fromDoc(inst: Instance, actor: Actor, link: string) {
         return ''
       },
     )
-    // To a place in the document itself.
+    // The mark of a comment, "[a]", and links to a place in the document itself.
+    .replace(/\[(?:\\.|[^[\]\\\n])*\]\(#cmnt[^)\s]*\)/g, '')
     .replace(/(?<!!)\[((?:\\.|[^[\]\\\n])*)\]\(#[^)\s]*\)/g, '$1')
   // Three times what an article may have.
   if (words.length > 210_000) throw new UserError('This document is too long for a post.')
@@ -74,42 +74,45 @@ export async function fromDoc(inst: Instance, actor: Actor, link: string) {
 }
 const PICTURE = /!\[((?:\\.|[^[\]\\\n])*)\]\[(image\d+)\]/g
 
-/** The tables of a Google Doc. Those with the same heads, as one for each week, are one. */
+/** The tables of a Google Doc. */
 export async function tablesOfDoc(inst: Instance, link: string) {
   const doc = await fetchPublic(inst, googleDoc(link, 'html')!, MAX).catch(() => null)
   if (!doc?.type.startsWith('text/html') || !doc.disposition) throw new UserError(NOT_SHARED)
-  const tables = tablesIn((await doc.text()).replace(/"data:image\/[^"]*"/g, '""'))
-  if (!tables.length)
+  const photos: Photos = {}
+  const { tables, words } = partsOf(
+    (await doc.text()).replace(
+      /"data:image\/([^";]*);base64,([^"]*)"/g,
+      (_, type: string, data: string) => `"${photoIn(photos, Buffer.from(data, 'base64'), type)}"`,
+    ),
+  )
+  const tabs = tabsOf(tables, words, photos)
+  if (!tabs.length)
     throw new UserError(
-      'There is no table in this document. A plan needs one, with a row for each post.',
+      'There is no plan in this document. It needs a table with a row for each post, or posts below each other, each with “Date:” and “Caption:” in front.',
     )
-  const tabs = new Map<string, { name: string; rows: string[][] }>()
-  for (const { title, rows } of tables) {
-    const heads = JSON.stringify(rows[0].map((c) => c.words))
-    const own = tabs.get(heads) ?? { name: cut(title, 100) || `Table ${tabs.size + 1}`, rows: [] }
-    own.rows.push(...tableRows(title, rows))
-    tabs.set(heads, own)
-  }
-  return {
-    name: nameIn(doc.disposition).replace(/\.html$/i, ''),
-    tabs: Array.from(tabs.values(), ({ name, rows }) => ({ name, csv: unparse(rows) })),
-  }
+  return { name: nameIn(doc.disposition).replace(/\.html$/i, ''), tabs }
 }
 
-/** The tables in the HTML that Google makes of a document, each with the words right above it. */
-function tablesIn(html: string) {
-  const tables: { title: string; rows: Cell[][] }[] = []
+/** The tables in the HTML that Google makes of a document, each with the words right above it, and all words outside them. */
+function partsOf(html: string) {
+  const tables: Table[] = []
   let above = ''
   let words = ''
   let deep = 0
-  let cell: { words: string; link?: string }[] | undefined
+  let cell: Part[] | undefined
+  const outside: Part[] = []
   const say = (more: string, link?: string) => {
-    const last = cell?.at(-1)
-    if (last && last.link === link) last.words += more
-    else if (cell) cell.push({ words: more, link })
-    else words += more
+    if (cell) addPart(cell, { words: more, link, struck })
+    else {
+      words += more
+      addPart(outside, { words: more, link, struck })
+    }
   }
+  // "c5", for words struck through.
+  const lines = struckClasses(html)
+  let struck = false
   let link: string | undefined
+  let isMark = false
   new HTMLRewriter()
     .on('table', {
       element(el) {
@@ -127,7 +130,7 @@ function tablesIn(html: string) {
     .on('td, th', {
       element(el) {
         if (deep !== 1) return
-        const parts: NonNullable<typeof cell> = (cell = [])
+        const parts: Part[] = (cell = [])
         const own: Cell = {
           words: '',
           wide: Number(el.getAttribute('colspan')),
@@ -148,8 +151,11 @@ function tablesIn(html: string) {
           ? new URL(to).searchParams.get('q')
           : to
         link = real && isLink(real) ? real : undefined
+        // The mark of a comment, "[a]", is not in the document.
+        isMark = to.startsWith('#cmnt')
         el.onEndTag(() => {
           link = undefined
+          isMark = false
         })
       },
     })
@@ -162,11 +168,26 @@ function tablesIn(html: string) {
           words = ''
         })
       },
-      text: (t) => say(t.text, link),
+      text(t) {
+        if (!isMark) say(t.text, link)
+      },
+    })
+    .on('span', {
+      element(el) {
+        struck = lines.some((name) => ` ${el.getAttribute('class')} `.includes(` ${name} `))
+        el.onEndTag(() => {
+          struck = false
+        })
+      },
     })
     .on('br', { element: () => say('\n') })
-    // It is in the document alone, so the row says that one is missing.
-    .on('img', { element: () => say(cell ? '[photo]' : '') })
+    .on('img', {
+      element(el) {
+        const src = el.getAttribute('src') ?? ''
+        addPart(cell ?? outside, { words: ` ${src.startsWith('[photo') ? src : IN_SHEET} ` })
+      },
+    })
     .transform(html)
-  return tables.filter((t) => t.rows[0]?.length)
+  const all = outside.map((p) => ({ ...p, words: decode(p.words) }))
+  return { tables: tables.filter((t) => t.rows[0]?.length), words: cellIn(all).words }
 }

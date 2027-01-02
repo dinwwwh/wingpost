@@ -354,10 +354,13 @@ export async function addLink(link: string): Promise<Uploaded[]> {
     const { name, type } = data.convert
     const res = await fetch(url(`api/link?url=${encodeURIComponent(link)}`))
     if (!res.ok) throw e
-    const file = new File([await res.blob()], name, { type })
-    const { signal } = new AbortController()
-    return uploadFiles(await asPhotos([file], signal), signal, () => {})
+    return addFile(new File([await res.blob()], name, { type }))
   }
+}
+/** Adds one file, without a way to stop it. */
+export async function addFile(file: File) {
+  const { signal } = new AbortController()
+  return uploadFiles(await asPhotos([file], signal), signal, () => {})
 }
 
 /**

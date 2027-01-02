@@ -92,15 +92,16 @@ export const betterUrl = (saved: string) => {
 }
 
 /**
- * `fetch` for the app's own calls, which the server always answers with JSON (so a procedure never
- * returns nothing). A Wi-Fi sign-in page, or a proxy's, answers any address with a web page or an
- * empty one: that is no answer from the server, so it fails as the network does (`unreachable`).
+ * `fetch` for the app's own calls, which the server always answers with JSON, or a form where files
+ * come along (so a procedure never returns nothing). A Wi-Fi sign-in page, or a proxy's, answers any
+ * address with a web page or an empty one: that is no answer from the server, so it fails as the
+ * network does (`unreachable`).
  */
 export async function ask(to: string, init: RequestInit) {
   return fromServer(await fetch(to, init))
 }
 function fromServer(r: Response) {
-  if (r.ok && !r.headers.get('content-type')?.includes('json'))
+  if (r.ok && !/json|^multipart\/form-data/.test(r.headers.get('content-type') ?? ''))
     throw new TypeError('Failed to fetch: something else answered')
   return r
 }

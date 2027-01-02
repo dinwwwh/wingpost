@@ -2208,6 +2208,8 @@ describe('options few posts need', () => {
       ['TBD', 'TBD'],
       ['Mua tại [chèn link]', '[chèn link]'],
       ['Meet [PRODUCT NAME]', '[PRODUCT NAME]'],
+      ['Rye for #REF! today', '#REF!'],
+      ['**Option 1:**\nRye is back\n\n**Option 2:**\nIt is back!', '**Option 2:**'],
       [
         '¡Claro! Aquí tienes un texto para Instagram:\n\nPan nuevo',
         '¡Claro! Aquí tienes un texto para Instagram:',
@@ -2223,7 +2225,9 @@ describe('options few posts need', () => {
     await gone(note)
     await words.fill('TBD')
     await see(note, 'still in it')
-    await words.fill('¡Claro! Aquí tienes 5 consejos para ahorrar:\n\n1. Pan')
+    await words.fill(
+      '¡Claro! Aquí tienes 5 consejos para ahorrar:\n\n1. Pan #NUEVO! #NAMES\n\nOption 1: pan\nOption 2: té',
+    )
     await gone(note)
     await dialog.getByRole('button', { name: 'Close' }).click()
     await page.close()

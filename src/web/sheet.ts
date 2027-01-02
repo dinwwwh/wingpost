@@ -1,25 +1,49 @@
 import { parse, unparse } from 'papaparse'
 
 import { asCsv } from '../app/numbers'
-import { FILE, FILES, isLink, isNetwork, LINK, named, NEVER, OUT, tabOn } from '../app/sheet'
-import { type Cell, cellIn, tableRows } from '../app/table'
+import {
+  FILE,
+  FILES,
+  filledDown,
+  isLink,
+  isNetwork,
+  LINK,
+  named,
+  NEVER,
+  OUT,
+  tabOn,
+} from '../app/sheet'
+import {
+  addPart,
+  type Cell,
+  cellIn,
+  type Part,
+  placed,
+  struckClasses,
+  tableRows,
+} from '../app/table'
 import { zoned } from '../app/time'
 import type { WaitingThere } from '../app/waiting-there'
 import type { Channel, Post } from './lib'
+import { COMMENTS } from './paste'
+
+/** Words struck through. Where the program says it by a class, `withAddresses` gives those the style too. */
+const STRUCK = 's, del, strike, [style*="line-through"]'
 
 /** What a cell of a table says, each paragraph on a line of its own. */
 function cellOf(el: HTMLTableCellElement): Cell {
   const own = el.cloneNode(true) as Element
   for (const x of own.querySelectorAll('br, p, div, li, h1, h2, h3, h4, h5, h6')) x.after('\n')
-  const parts: Parameters<typeof cellIn>[0] = []
+  const parts: Part[] = []
   const nodes = document.createTreeWalker(own, NodeFilter.SHOW_TEXT)
   while (nodes.nextNode()) {
-    const words = nodes.currentNode.nodeValue!
-    const to = nodes.currentNode.parentElement!.closest('a')?.href
-    const link = to && isLink(to) ? to : undefined
-    const last = parts.at(-1)
-    if (link && last?.link === link) last.words += words
-    else parts.push({ words, link })
+    const within = nodes.currentNode.parentElement!
+    const to = within.closest('a')?.href
+    addPart(parts, {
+      words: nodes.currentNode.nodeValue!,
+      link: to && isLink(to) ? to : undefined,
+      struck: !!within.closest(STRUCK),
+    })
   }
   return { ...cellIn(parts), wide: el.colSpan, high: el.rowSpan }
 }
@@ -44,31 +68,49 @@ function tablesIn(page: Document) {
 
 /**
  * Copied cells, `raw`, where one of a picture or a link column that shows other words, such as a
- * file's name, has the address behind them: only the `html` that comes along has that.
+ * file's name, has the address behind them, and one over some rows counts for each: only the `html`
+ * that comes along has that.
  */
 export function withAddresses(raw: string, html: string) {
   const page = new DOMParser().parseFromString(html, 'text/html')
+  for (const x of page.querySelectorAll(COMMENTS)) x.remove()
   const table = page.querySelector('table')
   const rows = parse<string[]>(raw.trimEnd(), { delimiter: '\t' }).data
-  const cells = [...(table?.rows ?? [])].map((r) => [...r.cells])
+  const cells = placed(
+    [...(table?.rows ?? [])].map((r) =>
+      [...r.cells].map((el) => ({ el, wide: el.colSpan, high: el.rowSpan })),
+    ),
+  )
+  for (const name of struckClasses(html))
+    for (const el of page.getElementsByClassName(name)) el.setAttribute('style', 'line-through')
   const isSheet = /google-sheets-html-origin|office:excel/.test(html)
   if (!isSheet && cells[0]?.length > 1 && cells.length !== rows.length)
     return unparse(tablesIn(page), { delimiter: '\t' })
   let found = false
+  const names = rows[0]?.map(named) ?? []
+  const isOfLinks = (x: number) => FILES.test(names[x] ?? '') || LINK.test(names[x] ?? '')
   for (const [y, row] of rows.entries())
     for (const [x, words] of row.entries()) {
-      const cell = cells[y]?.[x]
+      const cell = cells[y]?.[x]?.el
+      if (cell && (cell.matches(STRUCK) || cell.querySelector(STRUCK))) {
+        const left = cellOf(cell)
+        row[x] = (isOfLinks(x) && left.link) || left.words
+        found = true
+        continue
+      }
       const links = [...(cell?.querySelectorAll('a') ?? [])]
       const same = cell?.textContent.replace(/\s/g, '') === words.replace(/\s/g, '')
       if (!same || !links.length || !links.every((a) => isLink(a.href))) continue
-      const name = named(rows[0][x] ?? '')
-      if (!FILES.test(name) && !LINK.test(name) && !FILE.test(words.trim())) continue
+      if (!isOfLinks(x) && !FILE.test(words.trim())) continue
       // Nothing beside the links but what keeps them apart.
       if (/[^\s,;|]/.test(links.reduce((t, a) => t.replace(a.textContent, ''), words))) continue
       row[x] = links.map((a) => a.href).join(' ')
       found = true
     }
-  return found ? unparse(rows, { delimiter: '\t' }) : raw
+  const high = (x: number, y: number) => cells[y]?.[x]?.high ?? 1
+  const all = cells.length === rows.length ? filledDown(rows, high) : rows
+  if (!found && !rows.some((r, y) => r.some((c, x) => c !== all[y][x]))) return raw
+  return unparse(all, { delimiter: '\t' })
 }
 
 type PostizPost = {

@@ -4,7 +4,7 @@ import { beforeAll, expect, test } from 'bun:test'
 import { parse } from 'papaparse'
 
 import { browser, gone, login, openBrowser, s, see, shot, track, up } from './browser'
-import { type Client, connectAll, serverDb, signIn, until } from './harness'
+import { type Client, connectAll, PNG, serverDb, signIn, until } from './harness'
 
 openBrowser()
 
@@ -98,7 +98,12 @@ test('the rows of a followed sheet go out at their times, and follow what it say
   expect(await ids()).toEqual(before)
   expect(await error()).toContain('did not become a post')
 
-  // A sheet emptied by mistake takes nothing with it, and says so.
+  // A sheet emptied by mistake takes nothing with it, and says so. Nor does one that gets its posts
+  // from another, while it cannot.
+  fill('#REF!')
+  await look()
+  expect(await posts()).toHaveLength(3)
+  expect(await error()).toContain('This sheet shows “#REF!” where its posts should be.')
   fill(heads)
   await look()
   expect(await posts()).toHaveLength(3)
@@ -315,6 +320,7 @@ test('a plan in Notion is followed like a sheet, with what you wrote in each pag
           rich_text: [
             { plain_text: 'Fresh ' },
             { plain_text: 'bread ', annotations: { bold: true } },
+            { plain_text: 'not ', annotations: { strikethrough: true } },
             { plain_text: 'here', href: 'https://bakery.com/here' },
           ],
         },
@@ -1148,6 +1154,7 @@ test('a plan may name its networks as people do, and say that a post is a story'
     '2031-09-05,Our blog,On none of them,,,Approved',
     '2031-09-06,Facebook Story,Seen for a day,,' + photo + ',Approved',
     '2031-09-07,FB,Seen for a day too,Story,' + photo + ',Approved',
+    '2031-09-09,"Bluesky (@me.bsky.social), X only",On that account,,,Approved',
     '2031-09-08,X,A tale to tell,Story,,Approved',
   ].join('\n')
   await c.ok('followedSheets.add', {
@@ -1180,6 +1187,7 @@ test('a plan may name its networks as people do, and say that a post is a story'
   ])
   expect(await made('Seen for a day')).toEqual(['scheduled', ['facebook'], true, null])
   expect(await made('Seen for a day too')).toEqual(['scheduled', ['facebook'], true, null])
+  expect(await made('On that account')).toEqual(['scheduled', ['bluesky', 'x'], false, null])
   expect(await made('A tale to tell')).toEqual(['scheduled', ['x'], false, null])
   // Columns to tick: some are networks, others are no place at all.
   up.state.sheets[at] = [
@@ -1194,6 +1202,34 @@ test('a plan may name its networks as people do, and say that a post is a story'
 })
 
 test('a picture may be a word with its link behind it; one that is only named keeps its row back', async () => {
+  // A cell over some rows, as a day beside all its posts, counts for each of them.
+  up.state.sheets['files.example/joined.xlsx'] = Bun.file(`${import.meta.dir}/joined.xlsx`)
+  const joined = await c.ok('posts.fromSheet', { link: 'https://files.example/joined.xlsx' })
+  // Not the tab that is hidden.
+  expect(joined).toHaveLength(1)
+  expect(joined[0].csv.split('\r\n')).toEqual([
+    'Date,Channel,Caption,Image',
+    '2031-11-03 10:00,X,One for both,',
+    '2031-11-03 10:00,Facebook,One for both,',
+    '2031-11-03 10:00,X,Later that day,',
+    '2031-11-04 10:00,X,With two rows,First idea',
+    '2031-11-04 10:00,X,,Second idea',
+    '2031-11-05 10:00,X,Not joined,',
+    ',X,No day known,',
+    // Words struck through are taken out. Of a whole row, they say that it is off.
+    '2031-11-07 10:00,X,Rye at noon,',
+    '~~2031-11-08 10:00~~,~~X~~,~~Called off~~,',
+    '2031-11-09 10:00,X,Another picture,~~old.jpg~~',
+  ])
+  await c.ok('followedSheets.add', {
+    link: 'https://files.example/joined.xlsx',
+    channels: [],
+    become: 'now',
+    dayFirst: false,
+  })
+  await until(async () => (await of('Another picture')).length === 1)
+  expect(await of('Another picture')).toMatchObject([{ status: 'scheduled', media: [] }])
+  expect(await of('Called off')).toEqual([])
   up.state.sheets['files.example/linked.xlsx'] = Bun.file(`${import.meta.dir}/linked.xlsx`)
   await c.ok('followedSheets.add', {
     link: 'https://files.example/linked.xlsx',
@@ -1219,6 +1255,46 @@ test('a picture may be a word with its link behind it; one that is only named ke
     0,
     '“IMG_2024.jpg” is no link to a photo or video.',
   ])
+  // A picture that lies on the sheet, in that column, comes along.
+  expect(await made('It lies on the sheet')).toEqual(['scheduled', 1, null])
+})
+
+test('a plan may have a column for each post, and more than one that could be its text', async () => {
+  for (const { id } of (await c.ok('followedSheets.list')).slice(-2))
+    await c.ok('followedSheets.remove', { id })
+  const follow = async (name: string, rows: string[]) => {
+    up.state.sheets[`files.example/${name}.csv`] = rows.join('\n')
+    const link = `https://files.example/${name}.csv`
+    await c.ok('followedSheets.add', { link, channels: ['x'], become: 'now', dayFirst: false })
+  }
+  const on = async (text: string) => {
+    const [p] = await of(text)
+    return p && [p.status, p.scheduledAt?.toISOString().slice(0, 16), p.channels.join()]
+  }
+  await follow('turned', [
+    'Our next weeks,,',
+    ',2031-09-02,2031-09-03',
+    'Platform,X,Facebook',
+    'Caption,Turned rye,Turned oats',
+    'Status,Approved,Draft',
+    ',,',
+    ',2031-09-09,',
+    'Platform,X,',
+    'Caption,A week later in a column,',
+    'Status,Approved,',
+  ])
+  await until(async () => (await of('A week later in a column')).length === 1)
+  expect(await on('Turned rye')).toEqual(['scheduled', '2031-09-02T09:00', 'x'])
+  expect(await on('Turned oats')).toEqual(['draft', '2031-09-03T09:00', 'facebook'])
+  expect(await on('A week later in a column')).toEqual(['scheduled', '2031-09-09T09:00', 'x'])
+  // "Content" says what it is about here, and "Post" only counts them.
+  await follow('two-texts', [
+    'Post,Date,Content,Caption,Status',
+    'Post 1,2031-09-16,A photo of the oven,Our oven is new,Approved',
+  ])
+  await until(async () => (await of('Our oven is new')).length === 1)
+  expect(await of('A photo of the oven')).toEqual([])
+  expect(await of('Post 1')).toEqual([])
 })
 
 test('an approved row that still has something to replace waits as a draft', async () => {
@@ -1229,6 +1305,9 @@ test('an approved row that still has something to replace waits as a draft', asy
     '2031-11-02 10:00,Tags to come,TBD,,,Approved',
     '2031-11-03 10:00,Link to come,#rye,TBC,,Approved',
     '2031-11-04 10:00,Comment to come,,,to be added,Approved',
+    // While Google Sheets still gets it from elsewhere, and where that failed.
+    '2031-11-04 11:00,Loading...,,,,Approved',
+    '2031-11-04 12:00,#REF!,,,,Approved',
     '2031-11-05 10:00,All is there,#rye #oats,,Come by,Approved',
     // These only look like it.
     '2031-11-06 10:00,我的TODO清单,,https://bakery.com/xx%20rye,`TBD`,Approved',
@@ -1244,6 +1323,8 @@ test('an approved row that still has something to replace waits as a draft', asy
     const [p] = await starting(q)
     return [p.status, p.text, p.note]
   }
+  for (const error of ['Loading...', '#REF!'])
+    expect((await made(error)).slice(0, 2)).toEqual(['draft', error])
   expect(await made('Rye is back')).toEqual([
     'draft',
     'Rye is back at [insert shop]\n\n#rye',
@@ -1254,6 +1335,10 @@ test('an approved row that still has something to replace waits as a draft', asy
   expect((await made('Comment to come'))[2]).toBe('“to be added” is still in it.')
   expect(await made('All is there')).toEqual(['scheduled', 'All is there\n\n#rye #oats', null])
   expect((await made('我的'))[0]).toBe('scheduled')
+  // Cancelled there, they go, also while a formula fails.
+  up.state.sheets['files.example/left.csv'] = 'Date,Caption,Status\n2031-11-04,#REF!,Cancelled'
+  await look()
+  expect(await starting('All is there')).toEqual([])
 })
 
 test('a plan may be in another language: its columns, its days and what its Status says', async () => {
@@ -1314,7 +1399,7 @@ test('a plan may be in another language: its columns, its days and what its Stat
 })
 
 test('a plan for each month may give only the number of the day, and next month is followed too', async () => {
-  for (const { id } of (await c.ok('followedSheets.list')).slice(-3))
+  for (const { id } of (await c.ok('followedSheets.list')).slice(-5))
     await c.ok('followedSheets.remove', { id })
   const follow = (link: string, tab?: string) =>
     c.ok('followedSheets.add', { link, tab, channels: ['x'], become: 'now', dayFirst: false })
@@ -1332,14 +1417,18 @@ test('a plan for each month may give only the number of the day, and next month 
   expect(await day('Last loaf of the year')).toBeUndefined()
   // Given another name, its rows are not taken for deleted.
   const followed = (await c.ok('followedSheets.list')).at(-1).id
-  const db = serverDb(s)
-  db.run(
-    `UPDATE settings SET value = replace(value, '"tab":"January 2031"', '"tab":"January 2030"')`,
-  )
-  db.close()
+  const called = (from: string, to: string) => {
+    const db = serverDb(s)
+    db.run(`UPDATE settings SET value = replace(value, '"tab":"${from}"', '"tab":"${to}"')`)
+    db.close()
+  }
+  called('January 2031', 'January 2030')
   expect(await c.err('followedSheets.look', { id: followed })).toContain(
     'no tab called January 2030',
   )
+  // The tab of a month that is over may go: the plan goes on.
+  called('January 2030', 'November 2026')
+  await c.ok('followedSheets.look', { id: followed })
   expect(await day('Rye is back')).toBe('2031-01-05')
   // Or it is said above, or in a column, at its first row only.
   up.state.sheets['files.example/month.csv'] = [
@@ -1535,7 +1624,7 @@ test('a plan can be a table in a Google Doc, and is followed like a sheet', asyn
     `<h2 class="c5"><span>${title}</span></h2><table class="c6">${heads}${rows.join('')}</table>`
   const doc = (...weeks: string[]) => {
     up.state.sheets[`${id}/export?format=html`] =
-      `<html><body class="c7"><p>Hello team</p>${weeks.join('')}<table>${row(p('Ana &amp; Bob'), p('Our names'))}</table></body></html>`
+      `<html><head><style>.c8{color:#000}.c9{text-decoration:line-through;font-size:11pt}</style></head><body class="c7"><p>Hello team</p>${weeks.join('')}<table>${row(p('Ana &amp; Bob'), p('Our names'))}</table></body></html>`
   }
   const one = row(
     p('Oct 6, 2031'),
@@ -1545,15 +1634,32 @@ test('a plan can be a table in a Google Doc, and is followed like a sheet', asyn
     p(a('https://files.example/dot.png', 'dot.png')),
     p('Approved'),
   )
-  // A picture that is in the document alone cannot come along.
+  // A picture in the document comes along, where it is one that posts can have.
   const two = row(
     p('Oct 13, 2031'),
     p('Facebook'),
-    p('Corn bread'),
-    p('<img src="data:image/png;base64,AAAA">'),
+    // Words struck through are taken out.
+    '<p class="c1"><span>Corn </span><span class="c8 c9">&amp; wheat </span><span>bread</span><sup><a href="#cmnt1" id="cmnt_ref1">[a]</a></sup></p>',
+    p(`<img src="data:image/png;base64,${PNG.toString('base64')}">`),
     p('Approved'),
   )
-  doc(week('Week 1', one), week('Week 2', two))
+  const three = row(
+    p('Oct 14, 2031'),
+    p('X'),
+    p('Only drawn'),
+    p('<img src="data:image/svg+xml;base64,AAAA">'),
+    p('Approved'),
+  )
+  const four = row(
+    p('Oct 15, 2031'),
+    p('X'),
+    p('One of two'),
+    p(
+      `<img src="data:image/png;base64,${PNG.toString('base64')}"><img src="data:image/svg+xml;base64,AAAA">`,
+    ),
+    p('Approved'),
+  )
+  doc(week('Week 1', one), week('Week 2', two, three, four))
   const link = `https://docs.google.com/document/d/${id}/edit?usp=sharing`
   const [tab, other] = await c.ok('posts.fromSheet', { link })
   expect([tab.name, other.name]).toEqual(['Week 1', 'Table 2'])
@@ -1574,15 +1680,62 @@ test('a plan can be a table in a Google Doc, and is followed like a sheet', asyn
       media: [{ name: 'dot.png' }],
     },
   ])
-  expect(await of('Corn bread')).toMatchObject([{ status: 'draft', channels: ['facebook'] }])
+  expect(await of('Corn bread')).toMatchObject([
+    { status: 'scheduled', channels: ['facebook'], media: [{ kind: 'image' }] },
+  ])
+  expect(await of('Only drawn')).toMatchObject([
+    {
+      status: 'draft',
+      note: 'Its picture is only in the sheet. Add it here, or put a link to it in the sheet.',
+    },
+  ])
+  expect(await of('One of two')).toMatchObject([{ status: 'draft', media: [{ kind: 'image' }] }])
   expect((await c.ok('followedSheets.list')).at(-1)).toMatchObject({
     title: 'PlanMay, Week 1',
     error: null,
   })
   // A row that was taken out takes its post along.
-  doc(week('Week 1'), week('Week 2', two))
+  doc(week('Week 1'), week('Week 2', two, three, four))
   await look()
   expect(await of(text)).toEqual([])
+  // Without a table, its posts may stand below each other.
+  const lines = (...words: string[]) => `<html><body>${p(...words)}</body></html>`
+  up.state.sheets[`${id}/export?format=html`] = lines(
+    'Hello team',
+    'Date: 2031-10-20',
+    'Caption: Rye',
+    'in two lines',
+    'Date: 2031-10-21',
+    'Caption: Oats',
+    '',
+    'Image:',
+    '<img src="data:image/svg+xml;base64,AAAA">',
+  )
+  expect(await c.ok('posts.fromSheet', { link })).toMatchObject([
+    {
+      csv: 'Date,Caption,Image\r\n2031-10-20,"Rye\nin two lines",\r\n2031-10-21,Oats,[photo]',
+    },
+  ])
+  // What only looks like a name or a title is a part of the text, and what an assistant says is not.
+  up.state.sheets[`${id}/export?format=html`] = lines(
+    'Caption: First',
+    '**Hotline:** 12345',
+    'Day 1 of our sale',
+    'Monday',
+    'Bread keeps well.',
+    '',
+    'Post 2',
+    'caption: Second',
+    'Order by Friday.',
+    'Would you like me to add hashtags?',
+  )
+  expect(await c.ok('posts.fromSheet', { link })).toMatchObject([
+    {
+      csv: 'Caption\r\n"First\n**Hotline:** 12345\nDay 1 of our sale\nMonday\nBread keeps well."\r\n"Second\nOrder by Friday."',
+    },
+  ])
+  up.state.sheets[`${id}/export?format=html`] = lines('Hello team')
+  expect(await c.err('posts.fromSheet', { link })).toContain('There is no plan in this document.')
   expect(
     await c.err('posts.fromSheet', {
       link: 'https://docs.google.com/document/d/1NotSharedNotSharedNotShared/edit',
