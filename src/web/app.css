@@ -3480,6 +3480,16 @@ textarea.input.sheet-in {
 .link-cost {
   margin: 8px 0 0;
 }
+.pasted p {
+  margin: 0;
+}
+.pasted p + p {
+  margin-top: 8px;
+}
+/* No room for it while it says nothing. */
+.pasted:empty {
+  margin-bottom: -10px;
+}
 
 /* A story in the preview: a phone's screen, the photo or video whole on it. */
 .pv.pv-story {

@@ -3,9 +3,9 @@ import { unparse } from 'papaparse'
 
 import { errMsg, UserError } from '../../core/errors'
 import type { Instance } from '../../core/instance'
+import { FILES, isOver, LINK_TO_IT, named, OUT, ROW, STATUS, TICKED } from '../plan/columns'
+import type { InAirtable } from '../plan/links'
 import { jsonOrThrow } from '../platforms/types'
-import { FILES, isOver, LINK_TO_IT, named, OUT, ROW, STATUS, TICKED } from '../sheet'
-import type { InAirtable } from '../sheet-link'
 
 const API = 'https://api.airtable.com/v0'
 const DAY = 24 * 3600_000

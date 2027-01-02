@@ -1,10 +1,10 @@
 import { unparse } from 'papaparse'
 
+import { cut } from '../platforms/count'
+import { FILES, filledDown, isLink, LINK, named, TEXT } from './columns'
 import type { Tab } from './excel'
-import { cut } from './platforms/count'
-import { saidPosts } from './said-posts'
-import { FILES, filledDown, isLink, LINK, named, TEXT } from './sheet'
-import type { Photos } from './sheet-photos'
+import type { Photos } from './photos'
+import { saidPosts } from './written'
 
 /** A cell of a table in a document. `link`: where its words lead, when they are nothing but a link. */
 export type Cell = { words: string; link?: string; wide: number; high: number }

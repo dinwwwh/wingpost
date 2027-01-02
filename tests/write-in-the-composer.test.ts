@@ -1201,6 +1201,151 @@ describe('the composer', () => {
     await page.close()
   })
 
+  test('a thread written with a number before each post becomes one in one click', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    await login(page, 'full', 'Thread writer')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const words = dialog.getByLabel('Post text')
+    const make = dialog.getByRole('button', { name: 'Make it a thread' })
+    const second = dialog.getByLabel('Thread post 2')
+    for (const [text, ...posts] of [
+      [
+        'Why rye? 🧵\n\n1/ It lasts.\nReally.\n\n2/ It is good.',
+        'Why rye? 🧵',
+        '1/ It lasts.\nReally.',
+      ],
+      [
+        'Here’s a 2-tweet thread:\n\n**Tweet 1:**\nWhy rye?\n\n---\n\n**Tweet 2 (the end):**\nIt lasts.',
+        'Why rye?',
+        'It lasts.',
+      ],
+      ['1/2 Why rye?\n2/2 It lasts.', '1/2 Why rye?', '2/2 It lasts.'],
+      [
+        'Why rye? (1/2)\n\nIt lasts.\nReally. 2/2\n\nWould you like me to add emojis?',
+        'Why rye? (1/2)',
+        'It lasts.\nReally. 2/2',
+      ],
+    ]) {
+      await words.fill(text)
+      await make.click()
+      expect([await words.inputValue(), await second.inputValue()]).toEqual(posts)
+      await page.locator('.toast').getByRole('button', { name: 'Undo' }).last().click()
+      await gone(second)
+      expect(await words.inputValue()).toBe(text)
+    }
+    await shot(page, 'written-thread')
+    // A recipe is none.
+    await words.fill('1/2 cup of milk\n2/3 cup of flour\n{{salt}}')
+    await see(dialog, '“{{salt}}” is still in it.')
+    expect(await make.count()).toBe(0)
+    await page.close()
+  })
+
+  test('of several versions that ChatGPT wrote, one is kept in one click', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    await login(page, 'full', 'Version reader')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    const words = dialog.getByLabel('Post text')
+    const text = `Here are 3 options:
+
+**Option 1 (playful):**
+"Rye is back! 🍞"
+
+**Option 2: Professional**
+Rye returns.
+
+#rye
+
+---
+
+**Option 3**
+Rye!
+
+Would you like me to adjust the tone?`
+    for (const [n, post] of ['Rye is back! 🍞', 'Rye returns.\n\n#rye', 'Rye!'].entries()) {
+      await words.fill(text)
+      await see(dialog, 'These look like 3 versions to pick from. Keep only 1, 2, 3.')
+      if (!n) await shot(page, 'versions')
+      await dialog.getByRole('button', { name: `Keep only ${n + 1}: Rye` }).click()
+      expect(await words.inputValue()).toBe(post)
+      await page.locator('.toast').getByRole('button', { name: 'Undo' }).last().click()
+      await until(async () => (await words.inputValue()) === text)
+    }
+    // The first line is not always a name.
+    await words.fill('Caption 1: Rye is back!\n#rye\n\nCaption 2: Oats!\n#oats')
+    await dialog.getByRole('button', { name: 'Keep only 2: Oats!' }).click()
+    expect(await words.inputValue()).toBe('Oats!\n#oats')
+    await page.close()
+  })
+
+  test('the slides of a carousel that ChatGPT wrote become its pictures', async () => {
+    const c = await signIn(s, 'full', 'API')
+    await connectAll(c)
+    await c.ok('settings.finishSetup')
+    const page = track(await browser.newPage({ viewport: { width: 1280, height: 860 } }))
+    await login(page, 'full', 'Carousel writer')
+    await page.getByRole('button', { name: 'New post', exact: true }).click()
+    const composer = page.getByRole('dialog').first()
+    const words = composer.getByLabel('Post text')
+    const pictures = page.getByRole('dialog', { name: 'Picture of the text' })
+    // In a table.
+    await words.fill(
+      '| Slide | Headline | Visual |\n|---|---|---|\n| 1 | **Why rye?** | a loaf |\n| 2 | It lasts | a knife |',
+    )
+    await composer.getByRole('button', { name: 'Make a picture of each' }).click()
+    expect(await pictures.getByLabel('Text on the pictures').inputValue()).toBe(
+      'Why rye?\n\nIt lasts',
+    )
+    await pictures.getByRole('button', { name: 'Cancel' }).click()
+    await gone(pictures)
+    // Two carousels are two posts.
+    const week = 'Slide 1: Rye\nSlide 2: Oats\nCaption: One'
+    await words.fill(`${week}\n\n${week}\n{{name}}`)
+    await see(composer, '“{{name}}” is still in it.')
+    expect(await composer.getByRole('button', { name: 'Make a picture of each' }).count()).toBe(0)
+    await words.fill(`Here's a 3-slide carousel on rye:
+
+**Slide 1: Why rye? 🍞**
+
+**Slide 2 (It lasts)**
+Headline: Rye keeps for a week
+Visual: a loaf on wood
+
+---
+
+**Slide 3 – CTA**
+Save this post! https://example.com/menu
+
+**Caption:** Rye is back.
+
+#rye #bread
+
+Would you like me to design these in Canva?`)
+    await composer.getByRole('button', { name: 'Make a picture of each' }).click()
+    expect(await pictures.getByLabel('Text on the pictures').inputValue()).toBe(
+      'Why rye? 🍞\n\nRye keeps for a week\n\nSave this post!',
+    )
+    await shot(page, 'slides')
+    // Nothing is changed before they are there.
+    await pictures.getByRole('button', { name: 'Cancel' }).click()
+    await gone(pictures)
+    expect(await words.inputValue()).toContain('Slide 3')
+    await composer.getByRole('button', { name: 'Make a picture of each' }).click()
+    await pictures.getByRole('button', { name: 'Add 3 pictures' }).click()
+    await gone(pictures)
+    expect(await words.inputValue()).toBe('Rye is back.\n\n#rye #bread\n\nhttps://example.com/menu')
+    expect(await composer.locator('.mname').count()).toBe(3)
+    await page.close()
+  })
+
   test('a post too long for X becomes a thread in one click, cut between sentences', async () => {
     const c = await signIn(s, 'full', 'API')
     await connectAll(c)

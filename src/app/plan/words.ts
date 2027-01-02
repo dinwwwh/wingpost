@@ -1,6 +1,6 @@
 // The names of columns in plans that are not in English, and what stands in them: "Ngày đăng",
 // "Nội dung", "Uhrzeit", "Publicado". Many leave the signs on the letters out: "Ngay dang".
-import { unaccented } from '../core/words'
+import { unaccented } from '../../core/words'
 
 /** The name in English, and the others: Vietnamese, Spanish, German, French, Portuguese, Italian, Dutch... */
 const HEADS = Object.entries({

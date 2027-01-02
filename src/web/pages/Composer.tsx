@@ -10,10 +10,11 @@ import { companiesIn, fromChannel, namedIn, whenSent } from '../../app/from-chan
 import { labelsIn, sameLabel } from '../../app/labels'
 import { leftIn } from '../../app/leftover'
 import { FORMATS, hasMarkdown, hasQuote, NO_BUTTONS } from '../../app/markdown'
+import type { slidesIn } from '../../app/pasted'
 import { movePlaces, placesIn } from '../../app/photo-places'
+import { googleDoc } from '../../app/plan/links'
 import { cut, firstLink, sameOnX } from '../../app/platforms/count'
 import { pageOn, quotedIn, quoteOn } from '../../app/quotes'
-import { googleDoc } from '../../app/sheet-link'
 import { slotLabel } from '../../app/time'
 import { twoGroups } from '../../app/two-groups'
 import { andList, hasDrawn, undrawn } from '../../core/words'
@@ -95,6 +96,7 @@ import { Comment, commentable, lacksComment } from './Comment'
 import { Formats } from './Formats'
 import { Hashtags } from './Hashtags'
 import { SentLabels } from './Labels'
+import { Pasted, type Put } from './Pasted'
 import { type Naming, naming, People } from './People'
 import { Library, PostFiles } from './PostFiles'
 import { AddOptions, AllOptions, optionsOf, PostOptions } from './PostOptions'
@@ -126,6 +128,11 @@ export type ComposeInit = {
   copy?: Unsent
   /** The id of a post to link to, with words of its own above the link ("Quote"). */
   quote?: string
+  /**
+   * Words that are several posts: the window for plans opens with them instead. `unsent` is how they are
+   * kept, if they are: no longer once they are drafts.
+   */
+  plan?: { text: string; channels: string[]; unsent: Unsent | null }
 }
 
 export function Composer({ init, onClose }: { init: ComposeInit; onClose: () => void }) {
@@ -397,6 +404,8 @@ function Editor({
   const [libFor, setLibFor] = React.useState<number | null>(null)
   /** The post of the thread that gets a picture of its words. */
   const [drawing, setDrawing] = React.useState<number | null>(null)
+  /** "Slide 1: …", "Slide 2: …" in the text, while pictures are made of them. */
+  const [deck, setDeck] = React.useState<ReturnType<typeof slidesIn>>(null)
   const [savedOpen, setSavedOpen] = React.useState(false)
   // The box last typed in (the post, a thread part, the first comment): a saved text goes there.
   const typedIn = React.useRef<HTMLTextAreaElement>(null)
@@ -649,6 +658,28 @@ function Editor({
     ...(o.wordAnswer ? wordings(o.wordAnswer) : []),
     ...((repeat && o.repeatTexts) || []),
   ])
+  const putPasted = (put: Put, said: string) => {
+    setText(put.text)
+    if (put.thread) setThread(put.thread)
+    if (put.ov) setOv(put.ov)
+    if (put.sel) setSel(put.sel)
+    if (put.fc) set({ fc: put.fc })
+    if (put.at) {
+      const at = zoned(put.at, tz)
+      setDate(at.date)
+      setTime(at.time)
+    }
+    undo(said, () => {
+      setText(text)
+      setThread(thread)
+      setOv(ov)
+      setSel(chosen)
+      set({ fc: o.fc })
+      setDate(date)
+      setTime(time)
+    })
+    document.getElementById('cm-text')?.focus()
+  }
   const writeOwn = (c: { id: string }) => {
     setTab(c.id)
     setPv(c.id)
@@ -1557,6 +1588,21 @@ function Editor({
                 </div>
               )}
             </div>
+            {!readOnly && !post && !story && (
+              <Pasted
+                text={media.length || thread.length ? '' : text}
+                channels={usable}
+                canThread={canThread}
+                canSwipe={selC.some((c) => c.media.maxImages > 1)}
+                onPut={putPasted}
+                onSlides={setDeck}
+                onPlan={() =>
+                  compose({
+                    plan: { text, channels: sel, unsent: fresh ? null : readUnsent(null) },
+                  })
+                }
+              />
+            )}
             <p className="muted small">
               {story
                 ? told
@@ -2080,6 +2126,19 @@ function Editor({
                 </p>
               )}
             </When>
+          )}
+          {deck && (
+            <TextPicture
+              texts={deck.slides}
+              most={roomFor(0)}
+              story={false}
+              onDone={(made) => {
+                add(made)
+                // The words beside them stay.
+                setText(deck.rest)
+              }}
+              onClose={() => setDeck(null)}
+            />
           )}
           {drawing !== null && (
             <TextPicture

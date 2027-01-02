@@ -1,6 +1,8 @@
-import { OFFERS } from './leftover'
-import { isDayName } from './said-time'
-import { isNetwork, isOfPosts, isOurs, isText, named, whenIn } from './sheet'
+import { OFFERS } from '../leftover'
+import { isNetwork, wordsIn } from './channels'
+import { isOfPosts, isOurs, isText, named } from './columns'
+import { isDayName } from './times'
+import { whenIn } from './when'
 
 /** "**Caption:** Rye is back", "- Platform: X" or "📅 Date: May 5". */
 const LINE =
@@ -13,6 +15,12 @@ const ASIDE =
   /^(cta|call to action|hook|objective|goal|topic|(visual|image|video|photo) (idea|concept|suggestion|description|prompt)|visual)s?$/i
 const NUMBER =
   /^(?:post|day|week|ngày|bài|tuần|día|publicación|jour|tag|beitrag|dia|giorno|dag)? ?#?\d{1,3}$/i
+/** "Here’s a version for each platform:" */
+const FOR_EACH =
+  /^[^\n]*(?<!\p{L})(?:each|every|platform|tailored|versions?|captions?|cada|jede[sn]?|chaque|từng|mỗi|ogni|elk|phiên bản|versión|versione)(?!\p{L})[^\n]*[:：]\W*$/iu
+/** "Tips: …", or "These all end with a question." */
+const ABOUT =
+  /^\W*(?:(?:quick |pro |posting |extra )?(?:tips?|notes?)\b|let me know|would you|do you want|want me|if you|feel free|these |all of these|i (?:can|kept|made|used|wrote)|you can )/i
 const RULE = /^\s*(?:[-*_=—]\s?){3,}$/
 
 /** What the line over a post is made of: "Tuesday", "Facebook", "May 5". */
@@ -23,21 +31,36 @@ const piecesOf = (over: string) =>
     .split(/\s[-–—|@]\s|\sat\s|[()]|:(?!\d)|,\s*(?=\p{L}+$)/u)
     .map((w) => w.trim())
     .filter(Boolean)
-const onIn = (piece: string) => (isNetwork(piece) ? piece : '')
+/** Words beside the name of a network: "Caption for Instagram", "Option 2 (Facebook)", "Cho Facebook". */
+const BESIDE =
+  /(?<!\p{L})(?:the|your|for|cho|para|für|pour|per|voor|options?|versions?|versión|versione|captions?|cop(?:y|ies)|texts?|texto|texte|titles?|posts?|phiên bản|bản|bài(?: viết| đăng)?|\d+)(?!\p{L})/giu
+/** The networks that a name or a title is about, and nothing else. */
+function onIn(title: string) {
+  const [first = '', ...others] = piecesOf(title)
+  const bare = (piece: string) => piece.replace(BESIDE, ' ').replace(/\s+/g, ' ').trim()
+  // "Option 2 (Facebook)", or "Facebook (longer)".
+  const name = isNetwork(first) ? first : bare(first) || (others.length ? bare(others[0]) : '')
+  const words = wordsIn(name).filter(Boolean)
+  return words.length && words.every(isNetwork) ? name : ''
+}
+/** "### Facebook", "**Facebook (longer)**" or "For Facebook:". */
+const isTitle = (line: string) =>
+  /^#{1,6} |^\W*\*\*[^*]+\*\*\W*$|^[^:：]*[:：]\W*$/.test(line.trim())
 /** Whether a line says only when or where a post goes, or which one it is. */
 function isOver(line: string) {
   if (line.length > 100 || /https?:/.test(line)) return false
   const pieces = piecesOf(line)
-  const isPlace = (w: string) => isDayName(w) || !!whenIn(w) || !!onIn(w) || NUMBER.test(w)
-  return pieces.length > 0 && pieces.every(isPlace)
+  const isPlace = (w: string) => isDayName(w) || !!whenIn(w) || isNetwork(w) || NUMBER.test(w)
+  return pieces.length > 0 && (pieces.every(isPlace) || (isTitle(line) && !!onIn(line)))
 }
 
 /**
  * Posts as an assistant or a colleague writes them one below the other, each part with its name in
  * front ("Date: …", "Caption: …"), or each text below or behind the name of its network or day, or with
- * its number, as the rows of a sheet. Null for any other words.
+ * its number, as the rows of a sheet. Null for any other words. `sure`: also for the days of a week, or
+ * a list with numbers, which may be one post.
  */
-export function saidPosts(raw: string): string[][] | null {
+export function saidPosts(raw: string, sure = false): string[][] | null {
   // "Caption" and "caption" are one.
   const spellings = new Map<string, string>()
   const spelled = (name: string) => {
@@ -52,7 +75,10 @@ export function saidPosts(raw: string): string[][] | null {
   const isKnown = (name: string) => !!name && isOfPosts(named(name))
   const known = parts.flatMap((p) => (isKnown(p.name) ? [p.name] : []))
   const count = known.filter((name) => isText(named(name))).length
-  const hasNames = count > 1 || (count > 0 && new Set(known).size > 2)
+  const asides = parts.filter((p) => ASIDE.test(p.name)).length
+  // In a new post, one is enough: "Caption: …" and "Hashtags: …", or "Image idea: …".
+  const most = sure ? 1 : 2
+  const hasNames = count > 1 || (count > 0 && new Set(known).size + (sure ? asides : 0) > most)
   // A CSV file whose cells say "Caption: …" too.
   const top = parts[0].line.split(/[,;]/)
   if (top.length > 1 && top.every((name) => isKnown(name.trim()))) return null
@@ -60,15 +86,14 @@ export function saidPosts(raw: string): string[][] | null {
     // A cell of some lines, in quotation marks, is one text: "Open:\nMonday\n8–5\nTuesday\n8–5".
     if (count || /^"/m.test(raw)) return null
     // "IG: Rye is back", where each day begins so. "Facebook: bakery" at the end of a text is a part of it.
-    const isSaid = (p: (typeof parts)[number]) =>
-      !!p.name && piecesOf(p.name).every(isNetwork) && !!p.words.trim()
+    const isSaid = (p: (typeof parts)[number]) => !!p.name && !!onIn(p.name) && !!p.words.trim()
     const filled = parts.filter((p) => p.line.trim())
     const firsts = filled.filter((p, i) => !isOver(p.line) && i && isOver(filled[i - 1].line))
     if (firsts.length ? firsts.every(isSaid) : filled[0] && isSaid(filled[0]))
       parts = parts.flatMap((p) =>
-        isSaid(p) ? [p.name, p.words].map((line) => ({ line, name: '', words: '' })) : [p],
+        isSaid(p) ? [onIn(p.name), p.words].map((line) => ({ line, name: '', words: '' })) : [p],
       )
-    if (parts.filter((p) => isOver(p.line)).length < 2) return numbered(raw)
+    if (parts.filter((p) => isOver(p.line)).length < 2) return sure ? null : numbered(raw)
   }
   // "Hotline: …" belongs to the text, also where it is in each. "**Mood:** …" does not, where
   // "**Caption:** …" looks the same.
@@ -82,11 +107,11 @@ export function saidPosts(raw: string): string[][] | null {
   // What may stand over a post does so only right above its first part. Else it belongs to the text.
   const mayBeOver = (line: string) => isOver(line) || OVER.test(line.trim())
   const isAbove: boolean[] = []
-  const lastPart = parts.findLastIndex((p) => isPart(p.name, p.line))
+  const lastPart = parts.findLastIndex((p) => (hasNames ? isPart(p.name, p.line) : isOver(p.line)))
   for (let i = parts.length - 1, next = false; i >= 0; i--) {
     const { line, name } = parts[i]
     isAbove[i] = next
-    if (isPart(name, line)) next = true
+    if (hasNames ? isPart(name, line) : isOver(line)) next = true
     else if (line.trim() && !RULE.test(line) && !mayBeOver(line)) next = false
   }
 
@@ -108,8 +133,9 @@ export function saidPosts(raw: string): string[][] | null {
       }
       last = ''
     } else if (RULE.test(line)) {
-      // What comes after the last one is about the posts.
-      if (hasNames && (isAbove[i] || i > lastPart)) last = ''
+      // What an assistant adds after the last one is about the posts.
+      const next = parts.slice(i + 1).find((p) => p.line.trim())?.line ?? ''
+      if (isAbove[i] || (i > lastPart && (!next || ABOUT.test(next)))) last = ''
       else if (last) posts.at(-1)![last] += `\n${line}`
     } else if (part) {
       const post = posts.at(-1)
@@ -141,7 +167,25 @@ export function saidPosts(raw: string): string[][] | null {
       all[i][main] = all[i][names[0]]
       delete all[i][names[0]]
     }
+  // "Hook: …", "Body: …" and "CTA: …" are one text. Beside a caption, they say what is in it.
+  if (sure && all.length === 1 && main && /^body/i.test(main)) {
+    const [p] = all
+    const of = (is: RegExp) =>
+      Object.keys(p).flatMap((name) => (is.test(name) ? [bare(p[name])] : []))
+    const words = [...of(/^(hook|headline)$/i), bare(p[main]), ...of(/^(cta|call to action)$/i)]
+    p[main] = words.join('\n\n')
+  }
   const heads = [...new Set(all.flatMap(Object.keys))]
+  if (sure && !hasNames) {
+    // "What is new", and then a title for each network, is one post about them.
+    const first = parts.findIndex((p) => isOver(p.line))
+    const intro = parts
+      .slice(0, first)
+      .map((p) => p.line)
+      .join('\n')
+      .trim()
+    if (!heads.includes('Channel') || (intro && !FOR_EACH.test(intro))) return null
+  }
   return [heads, ...all.map((p) => heads.map((h) => bare(p[h] ?? '')))]
 }
 
@@ -162,7 +206,7 @@ function numbered(raw: string) {
 }
 
 /** Without what an assistant says at its end: "Would you like me to turn these into a calendar?". */
-function withoutOffer(words: string) {
+export function withoutOffer(words: string) {
   const end = words.trimEnd().lastIndexOf('\n\n') + 1
   const [at] = OFFERS.flatMap((x) => x.exec(words.slice(end))?.index ?? []).toSorted(
     (a, b) => a - b,
@@ -175,12 +219,12 @@ function placeIn(over: string): Record<string, string> {
   const pieces = piecesOf(over)
   const day = pieces.find((w) => whenIn(w)?.d)
   const time = pieces.find((w) => whenIn(w) && !whenIn(w)?.d)
-  const on = pieces.find((w) => onIn(w))
+  const on = pieces.find(isNetwork) ?? onIn(over)
   return { ...(day && { Date: day }), ...(time && { Time: time }), ...(on && { Channel: on }) }
 }
 
 /** Without the quotation marks that an assistant puts around a whole text, or what is left of bold. */
-function bare(words: string) {
+export function bare(words: string) {
   const quote = words.trim().replace(/^\*\*$/, '')
   const all = quote.split('\n').every((l) => /^(>|$)/.test(l)) ? quote.replace(/^> ?/gm, '') : quote
   const [, inside] = /^[“"„«]([^“”"„«»]+)[”"»“]$/.exec(all) ?? []

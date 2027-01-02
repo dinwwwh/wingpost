@@ -3,6 +3,7 @@ import * as React from 'react'
 
 import { BACKGROUNDS } from '../../app/backgrounds'
 import { withoutMarkdown } from '../../app/markdown'
+import { forPicture } from '../../app/pasted'
 import { cut } from '../../app/platforms/count'
 import { fileOf } from '../canvas'
 import { useApp } from '../ctx'
@@ -297,12 +298,7 @@ function Drawing({
   )
 }
 
-/** Nobody can press a link in a picture, and hashtags at the end work only beside it. */
-const wordsOf = (text: string) =>
-  withoutMarkdown(text)
-    .replace(/https?:\S+/g, '')
-    .replace(/(?:\s*#[\p{L}\p{M}\p{N}_]+)+\s*$/u, '')
-    .trim()
+const wordsOf = (text: string) => forPicture(withoutMarkdown(text)).words
 
 /** Makes a picture of a post's words, or one of each paragraph to swipe through. */
 export function TextPicture({

@@ -1,4 +1,4 @@
-import { isLink } from './sheet'
+import { isLink } from './columns'
 
 /**
  * Where a Google Sheet can be had as an Excel file, from the link of it that people copy, or from one

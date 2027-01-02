@@ -1499,7 +1499,12 @@ test('a plan laid out like a calendar on the wall is read: days across, posts be
     'Facebook:,Facebook: June buns,Facebook: July rye,Facebook:,Facebook:,,',
     'Twitter:,Twitter:,Twitter: July oats,Twitter:,Twitter:,,',
     '6,7,8,9,10,11,12',
-    ',"10am - Buns at ten",,,,,',
+    ',"10am - Buns at ten",,July corn,,,',
+    // Below the words of a day, or above them where it comes first.
+    ',,https://example.com/spelt,https://example.com/corn,,,',
+    ',,July spelt,,,,',
+    ',,July emmer,,,,',
+    ',,https://example.com/emmer,,,,',
   ])
   // A week, with what each row is for before it.
   await follow('week', [
@@ -1539,6 +1544,25 @@ test('a plan laid out like a calendar on the wall is read: days across, posts be
     ',Mon,Tue,Wed,Thu,Fri',
     'X,Some Monday,,,,',
   ])
+  // Two months side by side.
+  await follow('beside', [
+    ',November 2031,,,,,,,,December 2031,,,,,,',
+    ',Mon,Tue,Wed,Thu,Fri,Sat,Sun,,Mon,Tue,Wed,Thu,Fri,Sat,Sun',
+    ',,,,,,1,2,,1,2,3,4,5,6,7',
+    ',,,,,,,November rye,,,,,December rye,,,',
+    ',3,4,5,6,7,8,9,,8,9,10,11,12,13,14',
+    'Facebook,November oats,,,,,,,,,,,,,,December oats',
+    ',,November corn',
+  ])
+  await until(async () => !!(await on('December oats')))
+  for (const [day, text, channel] of [
+    ['11-02', 'November rye', 'bluesky'],
+    ['11-03', 'November oats', 'facebook'],
+    ['11-04', 'November corn', 'facebook'],
+    ['12-04', 'December rye', 'bluesky'],
+    ['12-14', 'December oats', 'facebook'],
+  ])
+    expect(await on(text)).toEqual([`2031-${day}T09:00`, [channel], 0])
   await until(async () => !!(await on('Some Monday')))
   expect(await on('September rye')).toEqual(['2031-09-02T09:00', ['x'], 0])
   expect(await on('September buns')).toEqual(['2031-09-03T09:00', ['x'], 0])
@@ -1554,6 +1578,16 @@ test('a plan laid out like a calendar on the wall is read: days across, posts be
   expect(await on('July rye')).toEqual(['2031-07-01T09:00', ['facebook'], 0])
   expect(await on('July oats')).toEqual(['2031-07-01T09:00', ['x'], 0])
   expect(await on('Buns at ten')).toEqual(['2031-07-07T10:00', ['bluesky'], 0])
+  for (const [day, what] of [
+    ['08', 'spelt'],
+    ['08', 'emmer'],
+    ['09', 'corn'],
+  ])
+    expect(await on(`July ${what}\nhttps://example.com/${what}`)).toEqual([
+      `2031-07-${day}T09:00`,
+      ['bluesky'],
+      0,
+    ])
   expect((await of('June buns'))[0]).toMatchObject({ status: 'draft', scheduledAt: null })
   expect(await on('Week of rye')).toEqual(['2031-08-04T18:00', ['x'], 1])
   expect(await on('Later on Monday')).toEqual(['2031-08-04T09:00', ['bluesky'], 0])
@@ -1563,7 +1597,7 @@ test('a plan laid out like a calendar on the wall is read: days across, posts be
 })
 
 test('what a team writes to each other in a plan is never posted', async () => {
-  for (const { id } of (await c.ok('followedSheets.list')).slice(-3))
+  for (const { id } of (await c.ok('followedSheets.list')).slice(-4))
     await c.ok('followedSheets.remove', { id })
   const follow = async (name: string, rows: string[]) => {
     up.state.sheets[`files.example/${name}.csv`] = rows.join('\n')

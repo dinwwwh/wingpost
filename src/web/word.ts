@@ -1,9 +1,9 @@
 import { strFromU8, unzipSync } from 'fflate'
 
-import { MAX_PART } from '../app/excel'
-import { isLink } from '../app/sheet'
-import { photoIn, type Photos } from '../app/sheet-photos'
-import { addPart, type Cell, cellIn, type Part, type Table, tabsOf } from '../app/table'
+import { isLink } from '../app/plan/columns'
+import { MAX_PART } from '../app/plan/excel'
+import { photoIn, type Photos } from '../app/plan/photos'
+import { addPart, type Cell, cellIn, type Part, type Table, tabsOf } from '../app/plan/table'
 
 /** In a Word file, what is not to be read: moved away, a hint to fill in, or the same once more for old versions. */
 const HIDDEN = 'del, moveFrom, Fallback, sdt:has(> sdtPr > showingPlcHdr)'
